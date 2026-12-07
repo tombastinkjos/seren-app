@@ -1,89 +1,262 @@
 # SEREN
+### Real-Time Physiological Signal-Based Stress Monitoring System
 
-Real-time stress monitoring app (Flutter) for an ESP32-S3 wearable that streams
-GSR/EDA, heart rate and SpO2 over BLE.
+SEREN is a real-time stress monitoring application developed using Flutter for an ESP32-S3-based wearable device. It collects and monitors physiological signals, including **Galvanic Skin Response (GSR/EDA), Heart Rate (BPM), and Blood Oxygen Saturation (SpO₂)** through Bluetooth Low Energy (BLE) communication.
 
-```
+The application provides real-time signal visualization, running averages, and machine learning-based stress analysis, classifying stress levels into **Low, Moderate, and High**.
+
+## System Architecture
+
+```text
 MAX30102 --I2C--> ESP32-S3 <--ADC GPIO4-- Grove GSR
-                     | BLE notify (6-byte packet)
+                     |
+                  BLE Notify
+                (6-byte packet)
+                     |
                      v
-                Flutter app -> charts, running averages -> ML analysis -> Low / Moderate / High
+                Flutter App
+                     |
+              Real-Time Charts
+                     |
+              Running Averages
+                     |
+                ML Analysis
+                     |
+                     v
+          Low / Moderate / High
 ```
 
-## Quick start
+## Quick Start
 
-1. Install Flutter (3.27 or newer).
-2. From this folder: `bash scripts/setup.sh`
-   This runs `flutter create` for all platforms, adds the Bluetooth/network
-   permissions, and runs `flutter pub get`. (On Windows, run it in Git Bash/WSL,
-   or run `flutter create --project-name seren --platforms=android,ios,web,windows .`
-   and add the permissions listed in the script by hand.)
-3. `flutter run` (or `flutter run -d chrome`, `-d windows`, ...).
-4. No hardware yet? Tap **Connect -> Use demo simulator**. Simulated data is
-   labelled as such in the UI.
+### Prerequisites
 
-BLE support depends on the platform: Android, iOS and macOS work out of the box;
-Windows/Linux need a recent `flutter_blue_plus` backend; web needs a
-Web-Bluetooth browser (Chrome/Edge) and HTTPS or localhost.
+- Flutter SDK 3.27 or newer.
 
-## BLE contract (firmware <-> app)
+### Installation and Setup
 
-| Item | UUID |
+1. Install Flutter (version 3.27 or newer).
+2. Navigate to the project directory.
+3. Run the setup script:
+
+   ```bash
+   bash scripts/setup.sh
+   ```
+
+   This script performs the following operations:
+   - Creates the Flutter project for all supported platforms.
+   - Adds the required Bluetooth and network permissions.
+   - Installs Flutter dependencies using `flutter pub get`.
+
+   **Windows users:** Run the script using Git Bash or WSL. Alternatively, execute the following command:
+
+   ```bash
+   flutter create --project-name seren --platforms=android,ios,web,windows .
+   ```
+
+   Add the permissions listed in the setup script manually.
+
+4. Launch the application:
+
+   ```bash
+   flutter run
+   ```
+
+   Alternatively, specify a target platform:
+
+   ```bash
+   flutter run -d chrome
+   flutter run -d windows
+   ```
+
+### Demo Mode
+
+The application can be tested without physical hardware.
+
+Navigate to:
+
+**Connect → Use demo simulator**
+
+Simulated sensor data is clearly labelled in the application interface.
+
+### Platform Compatibility
+
+BLE support varies depending on the target platform:
+
+- **Android, iOS, and macOS:** Supported out of the box.
+- **Windows/Linux:** Require a recent `flutter_blue_plus` backend.
+- **Web:** Requires a Web Bluetooth-compatible browser (Chrome/Edge) and HTTPS or localhost.
+
+---
+
+## BLE Communication Protocol
+
+The following BLE contract defines the communication between the ESP32-S3 firmware and the Flutter application.
+
+### BLE Service and Characteristic UUIDs
+
+| Component | UUID |
 |---|---|
 | Service | `5e7e0001-6f5a-4b8e-9c1d-2a3b4c5d6e7f` |
-| Data (notify) | `5e7e0002-...` |
-| Config (write, 1 byte = sample rate Hz) | `5e7e0003-...` |
+| Data (Notify) | `5e7e0002-...` |
+| Config (Write) | `5e7e0003-...` |
 
-Data packet, 6 bytes little-endian: `uint16 gsr*100 (uS)`, `uint16 bpm*10`,
-`uint16 spo2*10`. A value of 0 for bpm/spo2 means "no valid reading" (plotted as
-a gap). A CSV text payload `gsr,bpm,spo2` is also accepted. The device should
-advertise a name starting with `SEREN`. Reference firmware:
-`firmware/seren_ble/seren_ble.ino` (not hardware-tested; calibrate GSR and verify
-SpO2 against a reference device).
+The configuration characteristic accepts a **1-byte value representing the sampling rate in Hz**.
 
-## Project layout
+### Data Packet Format
 
+Sensor readings are transmitted using a **6-byte little-endian data packet**.
+
+| Field | Data Format | Description |
+|---|---|---|
+| GSR | `uint16` | GSR × 100 (µS) |
+| Heart Rate | `uint16` | BPM × 10 |
+| SpO₂ | `uint16` | SpO₂ × 10 |
+
+**Additional protocol details:**
+
+- A value of `0` for BPM or SpO₂ indicates that no valid reading is available. Such values are plotted as gaps.
+- CSV text payloads in the format `gsr,bpm,spo2` are also supported.
+- The ESP32-S3 device should advertise a BLE name starting with `SEREN`.
+
+### Reference Firmware
+
+The reference firmware is available at:
+
+`firmware/seren_ble/seren_ble.ino`
+
+**Note:** The reference firmware has not been hardware-tested. GSR calibration and SpO₂ readings should be verified against a reference device.
+
+---
+
+## Project Structure
+
+```text
+SEREN/
+│
+├── lib/
+│   ├── core/          # Theme, breakpoints, constants (UUIDs, limits)
+│   ├── models/        # Readings, configuration, stress results
+│   ├── services/      # BLE, demo simulator, ML (backend + fallback), storage
+│   ├── providers/     # Riverpod controllers: BLE, signals, analysis,
+│   │                  # configuration, settings
+│   └── ui/            # App shell (drawer), screens, chart,
+│                      # connection and gauge widgets
+│
+├── backend/           # Flask inference API and training script
+│
+├── firmware/          # ESP32-S3 Arduino sketch
+│
+└── test/              # Packet parser and feature extraction tests
 ```
-lib/
-  core/        theme, breakpoints, constants (UUIDs, limits)
-  models/      readings, config, stress result
-  services/    BLE, demo simulator, ML (backend + fallback), storage
-  providers/   Riverpod controllers: ble, signals, analysis, config, settings
-  ui/          app shell (drawer), screens, chart/connection/gauge widgets
-backend/       Flask inference API + training script
-firmware/      ESP32-S3 Arduino sketch
-test/          packet parser + feature extraction tests
+
+---
+
+## How It Works
+
+### 1. Real-Time Signal Plotting
+
+- Signal plotting starts only after a successful BLE connection.
+- The signal controller ignores incoming data unless the BLE connection state is `connected`.
+- Signal data is reset whenever a new connection is established.
+
+### 2. Memory Management and Performance
+
+- Each chart maintains a **300-point ring buffer**.
+- UI updates are throttled to approximately **10 Hz**, regardless of the sampling rate.
+- The raw analysis log is capped at **30,000 samples**.
+- All subscriptions and timers are cancelled during disposal.
+
+### 3. Running Average Calculation
+
+Running averages are calculated across the entire session using valid samples only, rather than being restricted to the currently visible chart window.
+
+### 4. Machine Learning Analysis
+
+- The application analyses the most recent N seconds of sensor data, based on the configured analysis window.
+- Statistical features are extracted for each enabled signal:
+  - Mean
+  - Standard deviation
+  - Minimum
+  - Maximum
+  - Slope
+- Extracted features are sent to the machine learning model for stress analysis.
+- Analysis can be triggered manually using **Analyse now** or performed automatically at configured N-second intervals.
+
+---
+
+## Machine Learning Models
+
+**Important:** The application does not include pre-trained machine learning models.
+
+SEREN supports the following approaches for stress prediction:
+
+### 1. Python Backend (Recommended)
+
+The Python backend provides machine learning-based stress inference.
+
+Setup procedure:
+
+1. Train the model using your own labelled dataset with:
+
+   ```bash
+   python backend/train.py
+   ```
+
+2. Start the Flask backend:
+
+   ```bash
+   python backend/app.py
+   ```
+
+3. Navigate to **Configuration** in the application.
+4. Enter the backend URL:
+
+   ```text
+   http://<your-ip>:8000
+   ```
+
+5. Select the required model using the model dropdown.
+
+Supported model options:
+
+- Random Forest (`random_forest`)
+- XGBoost (`xgboost`)
+- Support Vector Machine (`svm`)
+
+**Important:** Feature names and their ordering must match between the training script and the application. Refer to `FeatureExtractor` for the corresponding feature definitions.
+
+### 2. Rule-Based Fallback
+
+When no backend is configured, the application uses a small rule-based placeholder.
+
+- Allows the application to function end to end without a configured ML backend.
+- The Prediction page clearly indicates that the result is not generated by a trained model.
+
+### 3. On-Device TensorFlow Lite
+
+An on-device TensorFlow Lite implementation template is available at:
+
+`lib/services/tflite_predictor.dart`
+
+### Disclaimer
+
+SEREN provides wellness indications and is not intended to provide medical diagnoses.
+
+---
+
+## Testing
+
+Run the Flutter test suite using:
+
+```bash
+flutter test
 ```
 
-## How it works
+The test directory includes:
 
-- **Plotting starts only after connection.** The signal controller ignores data
-  unless the BLE state is `connected`, and resets on every new connection.
-- **Smooth, bounded memory.** Each chart keeps a 300-point ring buffer; UI
-  updates are throttled to ~10 Hz regardless of sampling rate; the raw analysis
-  log is capped at 30,000 samples; all subscriptions/timers are cancelled on
-  dispose.
-- **Running average** is over the whole session (valid samples only), not just the
-  visible window.
-- **Analysis.** The last N seconds (Configuration -> window) are reduced to
-  mean/std/min/max/slope per enabled signal and sent to the model. Runs
-  manually ("Analyse now") or automatically every N seconds.
+- BLE packet parser tests.
+- Feature extraction tests.
 
-## ML models: read this
+---
 
-The app does **not** ship trained models.
-
-- **Python backend (recommended):** train with `backend/train.py` on your own
-  labelled data, run `python backend/app.py`, then enter
-  `http://<your-ip>:8000` under Configuration. The model dropdown picks which
-  file is used (`random_forest`, `xgboost`, `svm`). Feature names/order must match
-  between training and the app (see `FeatureExtractor`).
-- **No backend configured:** a small rule-based placeholder is used so the app
-  works end to end. It is not a trained model, and the Prediction page says so.
-- **On-device TFLite:** template in `lib/services/tflite_predictor.dart`.
-
-Outputs are wellness indications, not medical diagnoses.
-
-## Tests
-
-`flutter test`
+**SEREN – Real-Time Physiological Signal-Based Stress Detection and Monitoring System**
