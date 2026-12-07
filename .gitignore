@@ -1,0 +1,13 @@
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+.idea/
+*.iml
+.pub-cache/
+pubspec.lock
+
+# Python backend
+backend/models/
+backend/__pycache__/
+*.pyc
